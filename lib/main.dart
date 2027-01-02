@@ -1,4 +1,6 @@
+import 'dart:convert';
 
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 
 void main() {
@@ -35,12 +37,64 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
+  bool _isLoading = true;
+
   final List<Map<String, dynamic>> habits = [
     {'name': 'Ler 10 páginas', 'done': false, 'icon': Icons.menu_book},
     {'name': 'Estudar programação', 'done': false, 'icon': Icons.code},
     {'name': 'Fazer exercício', 'done': false, 'icon': Icons.fitness_center},
     {'name': 'Aprender inglês', 'done': false, 'icon': Icons.language},
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHabits();
+  }
+
+  // Carregar hábitos guardados
+  Future<void> _loadHabits() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedHabits = prefs.getString('habits');
+
+    if (savedHabits != null) {
+      final List decoded = jsonDecode(savedHabits);
+
+      habits
+        ..clear()
+        ..addAll(decoded.map((item) {
+          return {
+            'name': item['name'],
+            'done': item['done'],
+            'icon': IconData(
+              item['icon'] as int, // ignore: non_const_argument_for_const_parameter
+              fontFamily: 'MaterialIcons',
+            ),
+          };
+        }));
+    }
+
+    if (mounted) {
+      setState(() {
+        _isLoading = false;
+      });
+    }
+  }
+
+  // Guardar hábitos
+  Future<void> _saveHabits() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    final data = habits.map((habit) {
+      return {
+        'name': habit['name'],
+        'done': habit['done'],
+        'icon': (habit['icon'] as IconData).codePoint,
+      };
+    }).toList();
+
+    await prefs.setString('habits', jsonEncode(data));
+  }
 
   // Adicionar hábito
   Future<void> _addHabit() async {
@@ -58,6 +112,7 @@ class _DashboardPageState extends State<DashboardPage> {
         'icon': Icons.flag,
       });
     });
+    await _saveHabits();
   }
 
   // Editar hábito
@@ -75,6 +130,7 @@ class _DashboardPageState extends State<DashboardPage> {
     setState(() {
       habits[index]['name'] = result;
     });
+    await _saveHabits();
   }
 
   // Eliminar hábito
@@ -108,12 +164,15 @@ class _DashboardPageState extends State<DashboardPage> {
     setState(() {
       habits.removeAt(index);
     });
+    await _saveHabits();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: LayoutBuilder(
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : LayoutBuilder(
         builder: (context, constraints) {
           final isDesktop = constraints.maxWidth >= 800;
 
@@ -148,7 +207,7 @@ class _DashboardPageState extends State<DashboardPage> {
             ],
           );
         },
-      ),
+            ),
     );
   }
 
@@ -411,6 +470,7 @@ class _DashboardPageState extends State<DashboardPage> {
                     setState(() {
                       habits[index]['done'] = value ?? false;
                     });
+                    _saveHabits();
                   },
                 ),
 
